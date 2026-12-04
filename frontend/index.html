@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mini Tombola</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      max-width: 380px;
+      margin: 40px auto;
+      padding: 0 16px;
+    }
+
+    input,
+    button {
+      width: 100%;
+      padding: 12px;
+      margin: 6px 0;
+      font-size: 16px;
+      box-sizing: border-box;
+    }
+
+    button {
+      background: #1e6b52;
+      color: white;
+      border: none;
+      border-radius: 6px;
+    }
+
+    button:disabled {
+      opacity: .5;
+    }
+
+    #resultat {
+      margin-top: 20px;
+      font-size: 20px;
+      text-align: center;
+    }
+  </style>
+</head>
+<form id="formulaire">
+  <input id="nom" placeholder="Votre nom" required maxlength="100">
+  <input id="tel" placeholder="Votre numéro de téléphone" required type="tel">
+  <button id="bouton">Jouer</button>
+</form>
+<div id="resultat"></div>
+
+<script>
+
+  const campagne = new URLSearchParams(location.search).get('campagne') || '1';
+  const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
+
+
+  async function participer(nom, tel, cle) {
+    for (let essai = 1; essai <= 4; essai++) {
+      try {
+        const rep = await fetch(`/api/campaigns/${campagne}/participate`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Idempotency-Key': cle },
+          body: JSON.stringify({ name: nom, phone: tel }),
+        });
+        if (rep.status < 500) return { ok: rep.ok, data: await rep.json() };
+      } catch (e) { }
+      afficher(`Connexion difficile, nouvel essai (${essai})…`);
+      await attendre(1000 * essai);
+    }
+    throw new Error('réseau');
+  }
+
+  let enCours = null;
+
+  function afficher(texte) { document.getElementById('resultat').textContent = texte; }
+
+  document.getElementById('formulaire').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const bouton = document.getElementById('bouton');
+    bouton.disabled = true;
+    const tel = document.getElementById('tel').value;
+
+    if (!enCours || enCours.tel !== tel) enCours = { cle: crypto.randomUUID(), tel };
+    try {
+      const { ok, data } = await participer(document.getElementById('nom').value, tel, enCours.cle);
+      enCours = null;
+      if (!ok) afficher(data.erreur);
+      else afficher(data.gagne ? `Gagné : ${data.lot} !` : 'Perdu, retentez demain !');
+    } catch {
+      afficher('Pas de connexion. Réessayez plus tard.');
+    }
+    bouton.disabled = false;
+  });
+</script>
+</body>
+
+</html>
